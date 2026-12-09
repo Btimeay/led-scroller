@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LED Scroller Pro</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:">
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+/* VOICE: a stage sign control desk, plain and quick to use
+   IDEA: an LED dot-matrix marquee board (跑马灯) with its control panel
+   PICTURE: the live board at the top, playing the real playlist
+   COLOUR and TYPE: black board, glowing dots; panel in neutral greys, Inter; red for go, green for Pro
+   LAYOUT: board on top, then cards: messages, logos, position, look, background, schedule, licence */
+:root{color-scheme:light dark;--bg:light-dark(#f2f2f0,#111);--panel:light-dark(#fff,#1b1b1b);--ink:light-dark(#151515,#eee);--mute:light-dark(#666,#aaa);--line:light-dark(#ddd,#333);--acc:#ff3b30;--ok:#1f9d55}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<style>
+#stage{position:relative;background:#000;height:180px;overflow:hidden}
+#stage.clear{background:repeating-conic-gradient(#3a3a3a 0 25%,#262626 0 50%) 0 0/24px 24px}
+body.vert #stage{width:150px;height:440px;margin:16px 0 0 max(4vw,16px);border-radius:6px}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#hint{position:absolute;left:8px;top:6px;font-size:13px;color:#999;background:#000a;padding:2px 8px;border-radius:6px;pointer-events:none}
+body.show{background:#000;overflow:hidden}
+body.show main,body.show #hint{display:none}
+body.show #stage{position:fixed;margin:0;border-radius:0;z-index:10;cursor:none;background:#000}
+body.show.pos-bottom #stage{left:0;bottom:0;width:100vw;height:var(--strip)}
+body.show.pos-top #stage{left:0;top:0;width:100vw;height:var(--strip)}
+body.show.pos-left #stage{left:0;top:0;height:100vh;width:var(--strip)}
+body.show.pos-right #stage{right:0;top:0;height:100vh;width:var(--strip)}
+body.show.pos-full #stage{inset:0;width:100vw;height:100vh}
+/* floating strip window (Windows app): only the board, see-through window */
+body.strip{background:transparent!important;overflow:hidden}
+body.strip main,body.strip #hint,body.strip #toast{display:none}
+body.strip #stage,body.strip.vert #stage{position:fixed;inset:0;width:100vw;height:100vh;margin:0;border-radius:0;background:transparent}
+</style>
+<div id="stage"><canvas id="cv"></canvas><div id="hint">Preview</div></div>
+
+<style>
+main{max-width:980px;margin:0 auto;padding:24px max(4vw,16px) 56px}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-bottom:4px}
+h1{font-size:32px;line-height:1.05;margin:0;text-wrap:balance}
+.pill{font-size:13px;font-weight:700;padding:4px 12px;border-radius:999px;background:var(--line);color:var(--ink)}
+.pill.pro{background:var(--ok);color:#fff}
+.sub{color:var(--mute);margin:6px 0 18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+.card>h2{font-size:18px;margin:0 0 4px}
+.card>.note{margin-bottom:14px}
+label,.lbl{display:block;font-size:14px;font-weight:600;margin-bottom:6px}
+.note{color:var(--mute);font-size:14px;margin:0}
+textarea,select,input[type=number],input[type=time],input[type=text]{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px}
+textarea{width:100%;font-size:19px;resize:vertical}
+select{font-size:15px;width:100%}
+input[type=number]{width:90px;font-size:16px}
+input[type=time]{font-size:16px}
+input[type=color]{width:52px;height:44px;border:1px solid var(--line);border-radius:10px;padding:2px;background:var(--bg);cursor:pointer}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc)}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc);vertical-align:middle}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:16px}
+.val{float:right;font-weight:400;color:var(--mute)}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button,.btn{min-height:44px;padding:0 14px;font:inherit;font-size:15px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.go{background:var(--acc);color:#fff;border:0;font-weight:700;font-size:17px;padding:0 24px}
+.go.on{background:var(--ok)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#now{color:var(--mute);font-size:14px}
+.sw{display:flex;flex-wrap:wrap;gap:8px}
+.sw button{width:40px;height:40px;border-radius:50%;border:3px solid transparent;cursor:pointer;box-shadow:inset 0 0 0 1px #0003}
+.sw button[aria-pressed=true]{border-color:var(--ink)}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,label.btn:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+/* Pro locks */
+.locked{position:relative}
+.seg button.locked,.sw button.locked{opacity:.45}
+.seg button.locked::after,.sw button.locked::after{content:"PRO";position:absolute;top:-7px;right:-6px;font-size:10px;font-weight:700;line-height:1;padding:3px 5px;border-radius:6px;background:var(--ok);color:#fff}
+.wrap.locked::after{content:"PRO";position:absolute;inset:-6px;border-radius:12px;background:color-mix(in srgb,var(--panel) 62%,transparent);display:flex;align-items:flex-start;justify-content:flex-end;padding:6px 8px;font-size:11px;font-weight:700;color:var(--ok);cursor:not-allowed}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#151515;color:#fff;padding:12px 18px;border-radius:12px;font-size:15px;box-shadow:0 8px 30px #0006;z-index:30;opacity:0;pointer-events:none;transition:opacity .25s;max-width:min(92vw,520px);text-align:center}
+#toast.on{opacity:1}
+</style>
+<main>
+  <div class="top"><h1>LED scrolling sign</h1><span class="pill" id="plan">Free version</span></div>
+  <p class="sub">Add your messages, pick where the strip goes, then press Start. The strip floats above everything, so your PowerPoint slideshow stays visible. Pro features are marked PRO.</p>
+
+  <div class="row" style="margin-bottom:18px">
+    <button class="btn go" id="show">Start showing</button>
+    <button class="btn" id="pause">Pause</button>
+    <span id="now"></span>
+  </div>
+
+  <style>
+  .msg{border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px;background:var(--bg)}
+  .msg.playing{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+  .mhead{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px}
+  .num{font-weight:700;font-size:15px}
+  .mhead .sp{flex:1}
+  .mhead .btn{min-height:36px;padding:0 10px;font-size:14px}
+  .chk{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;margin:0;cursor:pointer}
+  .mopts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:14px;margin-top:12px}
+  .times{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+  .tag{font-size:12px;font-weight:600;color:var(--acc)}
+  </style>
+  <div class="card">
+    <h2>Messages</h2>
+    <p class="note">Messages play one after another. Each can have its own colour and logo. Pro: add as many as you like, repeat them, and give them a time.</p>
+    <div id="msgs"></div>
+    <div class="row">
+      <button class="btn" id="addMsg" data-pro>+ Add message</button>
+      <span class="note" id="moreNote"></span>
+    </div>
+  </div>
+
+  <style>
+  .logos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:14px}
+  .slot{border:1px dashed var(--line);border-radius:12px;padding:12px;display:grid;gap:8px;justify-items:start}
+  .lthumb{width:100%;height:84px;background:#000;border-radius:8px;display:grid;place-items:center;color:#777;font-size:13px}
+  .lthumb img{max-width:90%;max-height:72px;object-fit:contain}
+  label.btn{display:inline-flex;align-items:center;margin:0;font-weight:400}
+  label.btn input{position:absolute;opacity:0;width:1px;height:1px}
+  </style>
+  <div class="card">
+    <h2>Logos</h2>
+    <p class="note">Up to 3 logos. Choose which logo each message uses. A PNG with a transparent background looks best; plain white backgrounds are removed.</p>
+    <div class="logos" id="logos"></div>
+    <div style="margin-top:14px">
+      <span class="lbl">Logo colours</span>
+      <div class="seg" id="logoTint"><button data-v="0">Original colours</button><button data-v="1">Same as text</button></div>
+    </div>
+  </div>
+
+  <div class="card grid">
+    <div style="grid-column:1/-1">
+      <span class="lbl">Position</span>
+      <div class="seg" id="pos"><button data-v="bottom">Bottom</button><button data-v="top">Top</button><button data-v="left" data-pro>Left side</button><button data-v="right" data-pro>Right side</button><button data-v="full">Full screen</button></div>
+    </div>
+    <div id="upWrap">
+      <span class="lbl">Letters on a side strip</span>
+      <div class="seg" id="up"><button data-v="1">Upright, stacked</button><button data-v="0">Turned sideways</button></div>
+    </div>
+    <div>
+      <label for="strip"><span id="stripL">Strip height</span> <span class="val" id="stripV"></span></label>
+      <input type="range" id="strip" min="5" max="50" value="15">
+    </div>
+    <div>
+      <label for="disp">Show on</label>
+      <select id="disp"></select>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Look and motion</h2>
+    <div class="grid" style="margin-top:12px">
+      <div><label for="spd">Speed <span class="val" id="spdV"></span></label><input type="range" id="spd" min="1" max="20" value="7"></div>
+      <div><label for="rows">Dot size <span class="val" id="rowsV"></span></label><input type="range" id="rows" min="10" max="48" value="22"></div>
+      <div><span class="lbl">Direction</span><div class="seg" id="dir"><button data-v="-1" id="dirA">← Left</button><button data-v="1" id="dirB">Right →</button></div></div>
+      <div><span class="lbl">Look</span><div class="seg" id="look"><button data-v="dots">LED dots</button><button data-v="smooth" data-pro>Smooth text</button></div></div>
+      <div><span class="lbl">Effect</span><div class="seg" id="fx"><button data-v="none">Steady</button><button data-v="blink" data-pro>Blink</button></div></div>
+      <div class="wrap" data-pro><label for="font">Font</label><select id="font"></select></div>
+      <div class="wrap" data-pro><span class="lbl">Text style</span><div class="seg" id="outline"><button data-v="0">Solid</button><button data-v="1">Outline</button></div></div>
+      <div class="wrap" data-pro><span class="lbl">Dot shape</span><div class="seg" id="dot"><button data-v="round">Round</button><button data-v="square">Square</button></div></div>
+    </div>
+  </div>
+
+  <div class="card wrap" data-pro>
+    <h2>Strip background</h2>
+    <p class="note">What sits behind the letters.</p>
+    <div class="seg" id="bgType"><button data-v="black">Black LED</button><button data-v="color">Colour</button><button data-v="gradient">Gradient</button><button data-v="image">Picture</button><button data-v="clear">See-through</button></div>
+    <div class="row" style="margin-top:12px" id="bgCols"><input type="color" id="c1" aria-label="Background colour 1"><input type="color" id="c2" aria-label="Background colour 2"><span class="note" id="bgColNote"></span></div>
+    <div class="row" style="margin-top:12px" id="bgImgRow"><label class="btn">Choose picture<input type="file" id="bgfile" accept="image/png,image/jpeg,image/webp"></label><span class="note" id="bgImgNote">No picture yet</span></div>
+    <p class="note" id="clearNote" style="margin-top:12px">See-through shows only the letters: your slides stay visible behind the strip.</p>
+  </div>
+
+  <div class="card wrap" data-pro>
+    <h2>Schedule</h2>
+    <p class="note">Give a message a time in its own box above ("Only between"). While a timed message is on, it takes over the strip; outside its time it stays hidden. With sign hours on, a started strip hides itself outside those hours and comes back on time. Keep this app open.</p>
+    <div class="row" style="margin-top:12px">
+      <label class="chk"><input type="checkbox" id="hoursOn"> Only show the sign between</label>
+      <input type="time" id="hStart" aria-label="Sign on time"> <span>and</span> <input type="time" id="hEnd" aria-label="Sign off time">
+    </div>
+    <p class="note" style="margin-top:10px">Time now on this computer: <b id="clock"></b></p>
+  </div>
+
+  <div class="card">
+    <h2>Licence</h2>
+    <p class="note" id="lstat">You are using the free version.</p>
+    <div class="row" style="margin-top:12px">
+      <input type="text" id="lkey" placeholder="Paste the licence key from your Gumroad receipt" style="flex:1 1 320px" autocomplete="off" spellcheck="false">
+      <button class="btn go" id="lact" style="font-size:15px">Activate Pro</button>
+    </div>
+    <p class="note" id="lnote" style="margin-top:8px">Activation needs internet once. After that, Pro works offline. Each key activates Pro on one PC.</p>
+  </div>
+
+  <div class="card">
+    <h2>Using it with the TV</h2>
+    <p class="note">Connect the TV by HDMI, or press <b>Win + K</b> for wireless. Press <b>Win + P</b>: <b>Duplicate</b> shows the same picture on both screens, <b>Extend</b> lets you choose the TV under "Show on". Press <b>Start showing</b>, then start your PowerPoint slideshow.</p>
+    <p class="note" style="margin-top:8px">Shortcuts that work even while PowerPoint is in front: <b>Ctrl + Alt + L</b> start / stop, <b>Ctrl + Alt + P</b> pause / resume.</p>
+  </div>
+  <p class="note" style="text-align:center">LED Scroller © 2026 MKW</p>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const STRIP=new URLSearchParams(location.search).get('mode')==='strip';
+const api=window.led||{};
+if(STRIP)document.body.classList.add('strip');
+const cv=$('cv'),ctx=cv.getContext('2d'),stage=$('stage');
+const WM_SRC="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%22-5%20-780%201815%20949%22%3E%3Cg%20fill%3D%22%23fff%22%20fill-opacity%3D%220.92%22%3E%3Cpath%20transform%3D%22translate%280%200%29%20scale%281%20-1%29%22%20d%3D%22M401%20-1%20271%20-109Q261%20-119%20240%20-119H91Q45%20-119%2045%20-73V575Q45%20600%2059%20612L188%20721Q199%20730%20220%20730H381Q400%20730%20412.5%20722.5Q425%20715%20436%20695L504%20570L513%20586Q521%20601%20531%20610L660%20718Q668%20724%20676.5%20727.0Q685%20730%20697%20730H859Q905%20730%20905%20684V36Q905%2011%20891%20-1L761%20-109Q751%20-119%20730%20-119H576Q551%20-119%20540.5%20-108.0Q530%20-97%20530%20-73V191L471%20142Q454%20128%20428%20128H415V36Q415%2011%20401%20-1ZM369%200Q405%200%20405%2036V388L464%20279Q481%20247%20517%20247H557Q593%20247%20610%20279L669%20388V36Q669%200%20705%200H859Q895%200%20895%2036V684Q895%20720%20859%20720H697Q667%20720%20651%20690L562%20527Q557%20518%20553.5%20514.0Q550%20510%20544%20510H535Q529%20510%20525.5%20514.0Q522%20518%20517%20527L427%20690Q411%20720%20381%20720H220Q184%20720%20184%20684V36Q184%200%20220%200ZM536%20385Q554%20385%20562.0%20393.0Q570%20401%20587%20427L709%20613Q715%20623%20722.5%20626.5Q730%20630%20738%20630H755Q782%20630%20782%20599V90H772V599Q772%20607%20769.0%20613.5Q766%20620%20755%20620H740Q733%20620%20728.0%20618.0Q723%20616%20717%20606L595%20422Q577%20395%20567.5%20385.0Q558%20375%20536%20375Q514%20375%20504.5%20385.0Q495%20395%20477%20422L355%20606Q349%20616%20343.5%20618.0Q338%20620%20331%20620H316Q306%20620%20303.0%20613.5Q300%20607%20300%20599V90H290V599Q290%20630%20316%20630H333Q341%20630%20349.0%20626.5Q357%20623%20363%20613L485%20427Q502%20401%20510.0%20393.0Q518%20385%20536%20385Z%22/%3E%3Cpath%20transform%3D%22translate%28949%200%29%20scale%281%20-1%29%22%20d%3D%22M407%20-1%20277%20-109Q267%20-119%20246%20-119H91Q45%20-119%2045%20-73V575Q45%20600%2059%20612L188%20721Q199%20730%20220%20730H375Q421%20730%20421%20684V593Q424%20598%20427.0%20602.0Q430%20606%20434%20609L563%20718Q578%20730%20604%20730H758Q809%20730%20789%20683L693%20463Q747%20456%20779.0%20417.5Q811%20379%20811%20318V36Q811%2011%20797%20-1L667%20-109Q657%20-119%20636%20-119H482Q436%20-119%20436%20-73V122Q436%20142%20421%20145V36Q421%2011%20407%20-1ZM375%200Q411%200%20411%2036V265H543Q575%20265%20575%20231V36Q575%200%20611%200H765Q801%200%20801%2036V318Q801%20378%20767.5%20414.5Q734%20451%20678%20454L780%20687Q794%20720%20758%20720H604Q568%20720%20554%20687L451%20454H411V684Q411%20720%20375%20720H220Q184%20720%20184%20684V36Q184%200%20220%200ZM303%20630V364H520L635%20630H646L531%20364H572Q634%20364%20663.5%20341.5Q693%20319%20693%20266V90H683V266Q683%20314%20655.5%20334.0Q628%20354%20572%20354H303V90H293V630Z%22/%3E%3C/g%3E%3C/svg%3E",WM_AR=1.9125;
+const FREE_COLS=[['#ff2a2a','Red'],['#ffb000','Amber']],PRO_COLS=[['#39ff14','Green'],['#18c8ff','Blue'],['#ffffff','White']];
+const FREE_SET=FREE_COLS.map(c=>c[0]);
+const FONTS={inter:{css:'Inter',w:700,label:'Clean (Inter)'},bungee:{css:'Bungee',w:400,label:'Chunky (Bungee)'},pixel:{css:'"Press Start 2P"',w:400,label:'Pixel (Press Start 2P)'},script:{css:'Pacifico',w:400,label:'Handwritten (Pacifico)'},zcool:{css:'"ZCOOL KuaiLe"',w:400,label:'Playful Chinese (ZCOOL KuaiLe)'}};
+const fontStr=(f,px)=>{const F=FONTS[f]||FONTS.inter;return `${F.w} ${px}px ${F.css},"Microsoft YaHei","PingFang SC",system-ui,sans-serif`};
+const uid=()=>Math.random().toString(36).slice(2,9);
+const newMsg=(text='')=>({id:uid(),text,on:true,color:'#ff2a2a',logo:'',logoPos:'before',repeat:1,timed:false,from:'19:00',to:'20:00'});
+
+let S={messages:[newMsg('HAPPY BIRTHDAY! 生日快乐 🎉')],logos:[null,null,null],logoTint:0,pos:'bottom',strip:15,up:1,spd:7,rows:22,dir:-1,look:'dots',fx:'none',font:'inter',outline:0,dot:'round',bg:{type:'black',c1:'#0b1f4d',c2:'#7a1060',img:null},hoursOn:false,start:'09:00',end:'22:00'};
+if(!STRIP){try{const saved=JSON.parse(localStorage.getItem('ledScrollerPro')||'null');if(saved&&Array.isArray(saved.messages)&&saved.messages.length)S=Object.assign(S,saved)}catch(e){}}
+delete S.lic;
+let saveWarned=false;
+const payload=()=>Object.assign({},S,{_pro:pro});
+const save=()=>{if(STRIP)return;try{localStorage.setItem('ledScrollerPro',JSON.stringify(S))}catch(e){if(!saveWarned){saveWarned=true;toast('Settings are too big to remember (pictures are large). They still work until you close the app.')}}api.update&&api.update(payload())};
+
+let pro=false,licName='';
+let toastT=0;
+function toast(t){const el=$('toast');el.textContent=t;el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('on'),2600)}
+
+/* ---------- effective settings: what Free / Pro may actually use ---------- */
+function eff(){
+  const P=pro;
+  return {pro:P,msgs:P?S.messages:S.messages.slice(0,1),
+    pos:(!P&&(S.pos==='left'||S.pos==='right'))?'bottom':S.pos,
+    look:P?S.look:'dots',fx:P?S.fx:'none',font:P?S.font:'inter',
+    outline:P&&+S.outline===1,dot:P?S.dot:'round',
+    bg:P?S.bg:{type:'black'},hours:P&&S.hoursOn};
+}
+const isVert=E=>E.pos==='left'||E.pos==='right';
+const msgColor=(m,E)=>E.pro?m.color:(FREE_SET.includes(m.color)?m.color:FREE_SET[0]);
+
+/* ---------- images ---------- */
+const logoImgs=[null,null,null],logoSrcs=[null,null,null];
+function loadLogos(){
+  for(let i=0;i<3;i++){const src=S.logos[i]||null;if(src===logoSrcs[i])continue;logoSrcs[i]=src;logoImgs[i]=null;dirty=true;
+    if(src){const im=new Image();im.onload=()=>{if(logoSrcs[i]===src){logoImgs[i]=im;dirty=true}};im.src=src}}
+}
+function msgLogo(m,E){
+  if(m.logo===''||m.logo==null)return null;const s=+m.logo;
+  if(!E.pro&&s!==0)return null;
+  const im=logoImgs[s];return im&&im.naturalWidth?im:null;
+}
+let bgImg=null,bgSrc=null;
+function loadBg(){const src=S.bg.img||null;if(src===bgSrc)return;bgSrc=src;bgImg=null;if(src){const im=new Image();im.onload=()=>{if(bgSrc===src)bgImg=im};im.src=src}}
+const wmImg=new Image();wmImg.src=WM_SRC;
+
+/* shrink an uploaded picture; for logos also drop plain white background and trim edges */
+function readPicture(file,max,isLogo,done){
+  const url=URL.createObjectURL(file),im=new Image();
+  im.onload=()=>{
+    const nw=im.naturalWidth||max,nh=im.naturalHeight||max,s=Math.min(1,max/Math.max(nw,nh));
+    const w=Math.max(1,Math.round(nw*s)),h=Math.max(1,Math.round(nh*s));
+    const c=document.createElement('canvas');c.width=w;c.height=h;const o=c.getContext('2d');o.drawImage(im,0,0,w,h);
+    URL.revokeObjectURL(url);
+    if(!isLogo){done(c.toDataURL('image/jpeg',0.85));return}
+    const id=o.getImageData(0,0,w,h),d=id.data;let opaque=true;
+    for(let i=3;i<d.length;i+=4)if(d[i]<250){opaque=false;break}
+    if(opaque)for(let i=0;i<d.length;i+=4)if(d[i]>235&&d[i+1]>235&&d[i+2]>235)d[i+3]=0;
+    let x0=w,y0=h,x1=-1,y1=-1;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(d[(y*w+x)*4+3]>20){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+    if(x1<0){toast('That image looks empty. Try another file.');return}
+    o.putImageData(id,0,0);
+    const t=document.createElement('canvas');t.width=x1-x0+1;t.height=y1-y0+1;
+    t.getContext('2d').drawImage(c,x0,y0,t.width,t.height,0,0,t.width,t.height);
+    done(t.toDataURL('image/png'));
+  };
+  im.onerror=()=>{URL.revokeObjectURL(url);toast('Could not open that picture. Try a PNG or JPG.')};
+  im.src=url;
+}
+
+/* ---------- playlist ---------- */
+const toMin=s=>{const m=/^(\d{1,2}):(\d{2})/.exec(s||'');return m?(+m[1])*60+(+m[2]):null};
+function inWindow(from,to,now){const f=toMin(from),t=toMin(to);if(f==null||t==null||f===t)return false;const n=now.getHours()*60+now.getMinutes();return f<t?(n>=f&&n<t):(n>=f||n<t)}
+const hasContent=(m,E)=>(m.text||'').trim()||msgLogo(m,E);
+function activeMsgs(E,now){
+  if(!E.pro){const m=E.msgs[0];return m&&hasContent(m,E)?[m]:[]}
+  const list=E.msgs.filter(m=>m.on!==false&&hasContent(m,E));
+  const timedNow=list.filter(m=>m.timed&&inWindow(m.from,m.to,now));
+  return timedNow.length?timedNow:list.filter(m=>!m.timed);
+}
+let curMsg=null,passes=0,pos=0,dirty=true,signOn=true,lastCheck=-1e9,queue=[],lastSign=null;
+function checkQueue(E){
+  const now=new Date();
+  signOn=!E.hours||inWindow(S.start,S.end,now);
+  if(!STRIP&&signOn!==lastSign){lastSign=signOn;api.sign&&api.sign(signOn)}
+  queue=activeMsgs(E,now);
+  if(!curMsg||!queue.includes(curMsg)){curMsg=queue[0]||null;passes=0;pos=0;dirty=true}
+  $('clock').textContent=now.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+  let t;
+  if(!signOn)t='Sign is off (outside sign hours)';
+  else if(!curMsg)t='Nothing to play: type a message';
+  else{const n=E.msgs.indexOf(curMsg)+1;t=queue.length>1?`Now playing message ${n} (${queue.length} in rotation)`:`Now playing message ${n}`}
+  $('now').textContent=t;
+  document.querySelectorAll('.msg').forEach(el=>el.classList.toggle('playing',!!curMsg&&el.dataset.id===curMsg.id));
+}
+function nextMsg(){
+  if(!queue.length){curMsg=null;return}
+  const i=queue.indexOf(curMsg),nx=queue[(i+1)%queue.length];
+  if(nx!==curMsg){curMsg=nx;dirty=true;document.querySelectorAll('.msg').forEach(el=>el.classList.toggle('playing',el.dataset.id===nx.id));
+    const E=eff();$('now').textContent=`Now playing message ${E.msgs.indexOf(nx)+1} (${queue.length} in rotation)`}
+  passes=0;pos=0;
+}
+
+/* ---------- drawing ---------- */
+let W=0,H=0,dpr=1,cell=10,cols=0,Lw=0,Th=0,vertNow=false;
+function resize(){
+  const E=eff();vertNow=isVert(E);
+  dpr=Math.min(window.devicePixelRatio||1,2);
+  W=stage.clientWidth;H=stage.clientHeight;
+  cv.width=Math.max(1,Math.round(W*dpr));cv.height=Math.max(1,Math.round(H*dpr));ctx.setTransform(dpr,0,0,dpr,0,0);
+  Lw=vertNow?H:W;Th=vertNow?W:H;
+  cell=Th/S.rows;cols=Math.ceil(Lw/cell)+1;dirty=true;
+}
+const ro=new ResizeObserver(resize);ro.observe(stage);
+
+function layout(o,h,ff,m,E){
+  const f=Math.max(4,Math.round(h*ff));o.font=fontStr(E.font,f);
+  const up=isVert(E)&&+S.up===1,gap=f*0.6,list=[];
+  const text=(m.text||'').replace(/\s+/g,' ').trim();
+  const logo=msgLogo(m,E);
+  const addLogo=()=>{const a=(logo.naturalWidth||1)/(logo.naturalHeight||1);
+    if(up){const sw=h*0.9,sh=sw/a;list.push({k:'logo',w:sh,sw,sh})}
+    else{const lh=h*0.9;list.push({k:'logo',w:lh*a,lh,lw:lh*a})}};
+  if(logo&&(m.logoPos==='before'||m.logoPos==='both'))addLogo();
+  if(text){
+    if(up)for(const ch of Array.from(text))list.push({k:'ch',ch,w:ch===' '?f*0.5:f*1.1});
+    else list.push({k:'txt',t:text,w:o.measureText(text).width});
+  }
+  if(logo&&(m.logoPos==='after'||m.logoPos==='both'))addLogo();
+  let x=0;
+  list.forEach((it,i)=>{it.x=x;x+=it.w;const nx=list[i+1];if(nx&&!(it.k==='ch'&&nx.k==='ch'))x+=gap});
+  return {list,width:Math.max(1,Math.ceil(x)),f,logo,up};
+}
+function drawText(o,L,h,stroke){
+  o.textBaseline='middle';
+  const put=(t,x,y)=>stroke?o.strokeText(t,x,y):o.fillText(t,x,y);
+  for(const it of L.list){
+    if(it.k==='txt'){o.textAlign='left';put(it.t,it.x,h/2+h*0.03)}
+    else if(it.k==='ch'&&it.ch!==' '){o.save();o.translate(it.x+it.w/2,h/2);o.rotate(-Math.PI/2);o.textAlign='center';put(it.ch,0,0);o.restore()}
+  }
+}
+function drawLogos(o,L,h,img){
+  for(const it of L.list){
+    if(it.k!=='logo')continue;
+    if(L.up){o.save();o.translate(it.x,(h+it.sw)/2);o.rotate(-Math.PI/2);o.drawImage(img,0,0,it.sw,it.sh);o.restore()}
+    else o.drawImage(img,it.x,(h-it.lh)/2,it.lw,it.lh);
+  }
+}
+function tinted(img,fill){
+  const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;
+  const o=c.getContext('2d');o.drawImage(img,0,0);o.globalCompositeOperation='source-in';o.fillStyle=fill;o.fillRect(0,0,c.width,c.height);return c;
+}
+let lit=null,rgb=null,bmW=0,seq=null,seqW=1,curCol='#ff2a2a';
+function build(E){
+  dirty=false;if(!curMsg)return;
+  const m=curMsg;curCol=msgColor(m,E);
+  if(E.look==='smooth'){
+    const h=Math.max(8,Math.round(Th*dpr));
+    seq=document.createElement('canvas');const o=seq.getContext('2d');
+    let L=layout(o,h,0.62,m,E);seq.width=L.width+Math.ceil(h*0.2);seq.height=h;L=layout(o,h,0.62,m,E);
+    o.translate(h*0.1,0);
+    if(L.logo)drawLogos(o,L,h,+S.logoTint?tinted(L.logo,curCol):L.logo);
+    o.font=fontStr(E.font,L.f);o.fillStyle=o.strokeStyle=curCol;o.shadowColor=curCol;o.shadowBlur=h*0.06;o.lineWidth=Math.max(1,h*0.035);
+    drawText(o,L,h,E.outline);
+    seqW=seq.width/dpr;
+  }else{
+    const rows=S.rows,t=document.createElement('canvas'),o=t.getContext('2d');
+    let L=layout(o,rows,0.82,m,E);const w=L.width;
+    t.width=w;t.height=rows;L=layout(o,rows,0.82,m,E);o.font=fontStr(E.font,L.f);o.fillStyle='#fff';drawText(o,L,rows,false);
+    const td=o.getImageData(0,0,w,rows).data;
+    let txt=new Uint8Array(w*rows);
+    for(let i=0;i<w*rows;i++)if(td[i*4+3]>110)txt[i]=1;
+    if(E.outline){const out=new Uint8Array(w*rows);
+      for(let y=0;y<rows;y++)for(let x=0;x<w;x++){const i=y*w+x;if(!txt[i])continue;
+        if(x===0||y===0||x===w-1||y===rows-1||!txt[i-1]||!txt[i+1]||!txt[i-w]||!txt[i+w])out[i]=1}
+      txt=out}
+    lit=txt;rgb=new Uint32Array(w*rows);
+    if(L.logo){
+      const l=document.createElement('canvas');l.width=w;l.height=rows;const lo=l.getContext('2d');
+      drawLogos(lo,L,rows,L.logo);
+      const ld=lo.getImageData(0,0,w,rows).data;
+      for(let i=0;i<w*rows;i++){
+        if(ld[i*4+3]<=110)continue;
+        if(+S.logoTint){lit[i]=1;continue}
+        let r=ld[i*4],g=ld[i*4+1],b=ld[i*4+2];const mx=Math.max(r,g,b);
+        if(mx<150){if(mx<20){r=g=b=150}else{const k=150/mx;r=Math.min(255,r*k);g=Math.min(255,g*k);b=Math.min(255,b*k)}}
+        lit[i]=2;rgb[i]=(r<<16)|(g<<8)|b;
+      }
+    }
+    bmW=w;
+  }
+}
+
+function drawBg(E){
+  const b=E.bg;
+  if(b.type==='clear'){ctx.clearRect(0,0,W,H);return}
+  if(b.type==='color'){ctx.fillStyle=b.c1;ctx.fillRect(0,0,W,H);return}
+  if(b.type==='gradient'){const g=vertNow?ctx.createLinearGradient(0,0,0,H):ctx.createLinearGradient(0,0,W,0);g.addColorStop(0,b.c1);g.addColorStop(1,b.c2);ctx.fillStyle=g;ctx.fillRect(0,0,W,H);return}
+  ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
+  if(b.type==='image'&&bgImg){const s=Math.max(W/bgImg.naturalWidth,H/bgImg.naturalHeight),w=bgImg.naturalWidth*s,h=bgImg.naturalHeight*s;ctx.drawImage(bgImg,(W-w)/2,(H-h)/2,w,h)}
+}
+function drawWatermark(){
+  if(!wmImg.complete)return;
+  let w,h,x,y;
+  if(vertNow){w=Math.min(W*0.8,140);h=w/WM_AR;x=(W-w)/2;y=H-h-8}
+  else{h=Math.min(H*0.36,64);w=h*WM_AR;x=W-w-10;y=H-h-6}
+  ctx.globalAlpha=0.6;ctx.drawImage(wmImg,x,y,w,h);ctx.globalAlpha=1;
+}
+
+let last=0,paused=false;
+function frame(t){
+  const dt=Math.min(t-last,60);last=t;
+  const E=eff();
+  if(isVert(E)!==vertNow)resize();
+  if(t-lastCheck>1000){lastCheck=t;checkQueue(E)}
+  if(dirty)build(E);
+  drawBg(E);
+  if(signOn&&curMsg){
+    const smooth=E.look==='smooth';
+    const travel=smooth?Lw+seqW:(cols+bmW)*cell;
+    if(!paused)pos+=S.spd*dt*0.012*cell;
+    if(pos>=travel){pos-=travel;passes++;if(passes>=(E.pro?Math.max(1,+curMsg.repeat||1):1)){nextMsg();if(dirty)build(E)}}
+    const visible=E.fx!=='blink'||Math.floor(t/500)%2===0;
+    ctx.save();
+    if(vertNow){ctx.translate(W,0);ctx.rotate(Math.PI/2)}
+    const unlit=E.bg.type==='black'?'#1a1a1a':E.bg.type==='clear'?null:'rgba(0,0,0,0.3)';
+    if(smooth){
+      if(visible&&seq){const x=S.dir<0?Lw-pos:pos-seqW;ctx.drawImage(seq,x,0,seqW,Th)}
+    }else if(lit){
+      const r=cell*0.38,rows=S.rows,sq=E.dot==='square';
+      const dot=(px,py)=>{if(sq)ctx.rect(px-r,py-r,r*2,r*2);else{ctx.moveTo(px+r,py);ctx.arc(px,py,r,0,6.2832)}};
+      if(unlit){ctx.fillStyle=unlit;ctx.beginPath();for(let cx=0;cx<cols;cx++)for(let y=0;y<rows;y++)dot(cx*cell+cell/2,y*cell+cell/2);ctx.fill()}
+      if(visible){
+        const oc=pos/cell,start=S.dir<0?Math.floor(cols-oc):Math.floor(oc-bmW);
+        ctx.shadowBlur=cell*0.9;ctx.shadowColor=curCol;ctx.fillStyle=curCol;ctx.beginPath();
+        for(let cx=0;cx<cols;cx++){const bx=cx-start;if(bx<0||bx>=bmW)continue;
+          for(let y=0;y<rows;y++)if(lit[y*bmW+bx]===1)dot(cx*cell+cell/2,y*cell+cell/2)}
+        ctx.fill();
+        for(let cx=0;cx<cols;cx++){const bx=cx-start;if(bx<0||bx>=bmW)continue;
+          for(let y=0;y<rows;y++){const i=y*bmW+bx;if(lit[i]!==2)continue;
+            const hex='#'+rgb[i].toString(16).padStart(6,'0');ctx.fillStyle=hex;ctx.shadowColor=hex;ctx.beginPath();dot(cx*cell+cell/2,y*cell+cell/2);ctx.fill()}}
+        ctx.shadowBlur=0;
+      }
+    }
+    ctx.restore();
+  }
+  if(!E.pro)drawWatermark();
+  requestAnimationFrame(frame);
+}
+
+/* ---------- licence ---------- */
+function setPro(info){
+  pro=!!(info&&info.pro);licName=pro&&info.last4?'key …'+info.last4:'';
+  $('plan').textContent=pro?'Pro':'Free version';$('plan').classList.toggle('pro',pro);
+  $('lstat').textContent=pro?`Pro is active on this PC${licName?' ('+licName+')':''}.`:'You are using the free version: 1 message, 1 logo, 2 colours, MK badge on the strip.';
+  $('lkey').closest('.row').hidden=pro;$('lnote').hidden=pro;
+  lastCheck=-1e9;dirty=true;renderAll();resize();save();
+}
+
+/* ---------- UI ---------- */
+function swatches(sel){
+  return FREE_COLS.concat(PRO_COLS).map(([c,n])=>{const p=!FREE_SET.includes(c);
+    return `<button data-c="${c}" aria-label="${n}" title="${n}" aria-pressed="${c===sel}" ${p?'data-pro':''} style="background:${c}"></button>`}).join('');
+}
+function renderMsgs(){
+  const E=eff(),list=pro?S.messages:S.messages.slice(0,1);
+  $('msgs').innerHTML=list.map((m,i)=>{
+    const lopts=['<option value="">No logo</option>'].concat([0,1,2].map(s=>`<option value="${s}" ${(!pro&&s>0)||!S.logos[s]?'disabled':''}>Logo ${s+1}${S.logos[s]?'':' (empty)'}${!pro&&s>0?' – Pro':''}</option>`)).join('');
+    return `<div class="msg" data-id="${m.id}" data-i="${i}">
+      <div class="mhead"><span class="num">Message ${i+1}</span>${pro?`<label class="chk"><input type="checkbox" class="mon" ${m.on!==false?'checked':''}> Play</label>`:''}${m.timed&&pro?`<span class="tag">⏰ ${esc(m.from)}–${esc(m.to)}</span>`:''}<span class="sp"></span>
+      ${pro?`<button class="btn mup" ${i===0?'disabled':''} aria-label="Move up">↑</button><button class="btn mdn" ${i===list.length-1?'disabled':''} aria-label="Move down">↓</button><button class="btn mdel" ${list.length<2?'disabled':''}>Delete</button>`:''}</div>
+      <textarea class="mt" rows="2" aria-label="Message ${i+1} text"></textarea>
+      <div class="mopts">
+        <div><span class="lbl">Colour</span><div class="sw">${swatches(msgColor(m,E))}</div></div>
+        <div><span class="lbl">Logo</span><select class="ml">${lopts}</select></div>
+        <div><span class="lbl">Logo place</span><select class="mlp"><option value="before">In front of words</option><option value="after">Behind words</option><option value="both">Both sides</option></select></div>
+        <div class="wrap" data-pro><span class="lbl">Repeat</span><input type="number" class="mr" min="1" max="50" aria-label="Times to repeat"> <span class="note">times, then next</span></div>
+        <div class="wrap" data-pro><label class="chk"><input type="checkbox" class="mtm"> Only between</label><div class="times"><input type="time" class="mf" aria-label="From"><span>–</span><input type="time" class="mto" aria-label="To"></div></div>
+      </div></div>`}).join('');
+  [...$('msgs').children].forEach((el,i)=>{const m=list[i];
+    el.querySelector('.mt').value=m.text;el.querySelector('.ml').value=m.logo===''||m.logo==null?'':String(m.logo);
+    el.querySelector('.mlp').value=m.logoPos;el.querySelector('.mr').value=m.repeat||1;
+    el.querySelector('.mtm').checked=!!m.timed;el.querySelector('.mf').value=m.from;el.querySelector('.mto').value=m.to});
+  const extra=S.messages.length-1;
+  $('moreNote').textContent=!pro&&extra>0?`${extra} more message${extra>1?'s':''} saved – they play with Pro.`:'';
+  applyLocks();lastCheck=-1e9;
+}
+function renderLogos(){
+  $('logos').innerHTML=[0,1,2].map(i=>`<div class="slot ${i>0?'wrap':''}" data-s="${i}" ${i>0?'data-pro':''}>
+    <span class="lbl" style="margin:0">Logo ${i+1}</span>
+    <div class="lthumb">${S.logos[i]?'<img alt="">':'Empty'}</div>
+    <div class="row"><label class="btn">${S.logos[i]?'Replace':'Upload'}<input type="file" class="lf" accept="image/png,image/jpeg,image/webp,image/svg+xml"></label>${S.logos[i]?'<button class="btn lrmv">Remove</button>':''}</div></div>`).join('');
+  [...$('logos').children].forEach((el,i)=>{const im=el.querySelector('img');if(im)im.src=S.logos[i]});
+  applyLocks();
+}
+function applyLocks(){document.querySelectorAll('[data-pro]').forEach(el=>el.classList.toggle('locked',!pro))}
+function syncUI(){
+  const E=eff(),v=isVert(E);
+  $('spd').value=S.spd;$('rows').value=S.rows;$('strip').value=S.strip;
+  $('spdV').textContent=S.spd;$('rowsV').textContent=S.rows+' rows';
+  $('stripL').textContent=v?'Strip width':'Strip height';$('stripV').textContent=S.strip+(v?'% of screen width':'% of screen height');
+  $('strip').disabled=E.pos==='full';$('upWrap').hidden=!v;
+  $('dirA').textContent=v?'↑ Up':'← Left';$('dirB').textContent=v?'Down ↓':'Right →';
+  document.body.classList.toggle('vert',v);
+  document.body.classList.remove('pos-bottom','pos-top','pos-left','pos-right','pos-full');document.body.classList.add('pos-'+E.pos);
+  document.body.style.setProperty('--strip',S.strip+(v?'vw':'vh'));
+  const shown={pos:E.pos,up:S.up,dir:S.dir,look:E.look,fx:E.fx,outline:E.outline?1:0,dot:E.dot,logoTint:S.logoTint,bgType:S.bg.type};
+  for(const k in shown)for(const b of $(k).querySelectorAll('button'))b.setAttribute('aria-pressed',String(String(b.dataset.v)===String(shown[k])));
+  $('font').value=S.font;
+  $('c1').value=S.bg.c1;$('c2').value=S.bg.c2;
+  const bt=S.bg.type;$('bgCols').hidden=!(bt==='color'||bt==='gradient');$('c2').hidden=bt!=='gradient';
+  $('bgColNote').textContent=bt==='gradient'?'Start and end colours':'Strip colour';
+  $('bgImgRow').hidden=bt!=='image';$('bgImgNote').textContent=S.bg.img?'Picture loaded':'No picture yet';$('clearNote').hidden=bt!=='clear';
+  stage.classList.toggle('clear',!STRIP&&E.bg.type==='clear');
+  $('hoursOn').checked=!!S.hoursOn;$('hStart').value=S.start;$('hEnd').value=S.end;
+}
+function renderAll(){renderMsgs();renderLogos();syncUI()}
+const changed=()=>{dirty=true;lastCheck=-1e9;syncUI();save()};
+
+$('font').innerHTML=Object.entries(FONTS).map(([k,f])=>`<option value="${k}">${esc(f.label)}</option>`).join('');
+function loadFont(f){if(document.fonts&&document.fonts.load)document.fonts.load(fontStr(f,24),'MK生日快乐').then(()=>{dirty=true},()=>{})}
+
+/* clicks on locked Pro items */
+document.addEventListener('click',e=>{const l=e.target.closest('.locked');if(l){e.preventDefault();e.stopPropagation();toast('That’s a Pro feature. Enter a licence key below to unlock it.')}},true);
+document.addEventListener('mousedown',e=>{if(e.target.closest('.locked'))e.preventDefault()},true);
+
+/* messages */
+const msgOf=el=>{const box=el.closest('.msg');return box?S.messages.find(m=>m.id===box.dataset.id):null};
+$('msgs').addEventListener('input',e=>{const m=msgOf(e.target);if(!m)return;const c=e.target.classList;
+  if(c.contains('mt')){m.text=e.target.value;if(m===curMsg)dirty=true}
+  else if(c.contains('mr'))m.repeat=Math.max(1,Math.min(50,+e.target.value||1));
+  else if(c.contains('mf'))m.from=e.target.value;else if(c.contains('mto'))m.to=e.target.value;
+  else return;
+  lastCheck=-1e9;save()});
+$('msgs').addEventListener('change',e=>{const m=msgOf(e.target);if(!m)return;const c=e.target.classList;
+  if(c.contains('mon'))m.on=e.target.checked;
+  else if(c.contains('mtm')){m.timed=e.target.checked;renderMsgs()}
+  else if(c.contains('ml'))m.logo=e.target.value;
+  else if(c.contains('mlp'))m.logoPos=e.target.value;
+  else if(c.contains('mf')||c.contains('mto'))renderMsgs();
+  else return;
+  if(m===curMsg)dirty=true;lastCheck=-1e9;save()});
+$('msgs').addEventListener('click',e=>{const m=msgOf(e.target);if(!m)return;const i=S.messages.indexOf(m);
+  const sw=e.target.closest('[data-c]');
+  if(sw){m.color=sw.dataset.c;if(m===curMsg)dirty=true;save();renderMsgs();return}
+  if(e.target.closest('.mup')&&i>0){[S.messages[i-1],S.messages[i]]=[S.messages[i],S.messages[i-1]]}
+  else if(e.target.closest('.mdn')&&i<S.messages.length-1){[S.messages[i+1],S.messages[i]]=[S.messages[i],S.messages[i+1]]}
+  else if(e.target.closest('.mdel')&&S.messages.length>1){S.messages.splice(i,1);if(m===curMsg)curMsg=null}
+  else return;
+  save();renderMsgs()});
+$('addMsg').addEventListener('click',()=>{const m=newMsg('');S.messages.push(m);save();renderMsgs();
+  const boxes=$('msgs').querySelectorAll('.mt');const last=boxes[boxes.length-1];if(last){last.focus();last.scrollIntoView({block:'center'})}});
+
+/* logos */
+$('logos').addEventListener('change',e=>{if(!e.target.classList.contains('lf'))return;const slot=+e.target.closest('.slot').dataset.s,f=e.target.files[0];e.target.value='';if(!f)return;
+  readPicture(f,512,true,url=>{S.logos[slot]=url;loadLogos();
+    if(!pro||slot===0){const m=S.messages[0];if(m.logo===''||m.logo==null)m.logo=String(slot)}
+    save();renderAll();dirty=true})});
+$('logos').addEventListener('click',e=>{if(!e.target.classList.contains('lrmv'))return;const slot=+e.target.closest('.slot').dataset.s;
+  S.logos[slot]=null;S.messages.forEach(m=>{if(String(m.logo)===String(slot))m.logo=''});loadLogos();save();renderAll();dirty=true});
+
+/* segmented controls */
+const segKeys={pos:['pos',0],up:['up',1],dir:['dir',1],look:['look',0],fx:['fx',0],outline:['outline',1],dot:['dot',0],logoTint:['logoTint',1]};
+for(const id in segKeys)$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const [k,num]=segKeys[id];S[k]=num?+b.dataset.v:b.dataset.v;changed();resize()});
+$('bgType').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.bg.type=b.dataset.v;changed()});
+$('spd').addEventListener('input',e=>{S.spd=+e.target.value;syncUI();save()});
+$('rows').addEventListener('input',e=>{S.rows=+e.target.value;syncUI();save();resize()});
+$('strip').addEventListener('input',e=>{S.strip=+e.target.value;syncUI();save()});
+$('font').addEventListener('change',e=>{S.font=e.target.value;loadFont(S.font);changed()});
+$('c1').addEventListener('input',e=>{S.bg.c1=e.target.value;save()});
+$('c2').addEventListener('input',e=>{S.bg.c2=e.target.value;save()});
+$('bgfile').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;readPicture(f,1920,false,url=>{S.bg.img=url;loadBg();changed()})});
+$('hoursOn').addEventListener('change',e=>{S.hoursOn=e.target.checked;changed()});
+$('hStart').addEventListener('change',e=>{S.start=e.target.value;changed()});
+$('hEnd').addEventListener('change',e=>{S.end=e.target.value;changed()});
+
+/* licence */
+$('lact').addEventListener('click',async()=>{
+  const btn=$('lact');if(btn.disabled)return;
+  if(!api.activate){toast('Pro can be activated in the Windows app only.');return}
+  btn.disabled=true;btn.textContent='Checking…';
+  let r;try{r=await api.activate($('lkey').value)}catch(e){r={ok:false,message:'Something went wrong. Please try again.'}}
+  btn.disabled=false;btn.textContent='Activate Pro';
+  if(r&&r.ok){$('lkey').value='';setPro(r);toast('Pro unlocked. Thank you!')}
+  else{$('lnote').textContent=(r&&r.message)||'That key could not be activated.';toast((r&&r.message)||'That key could not be activated.')}});
+
+/* start / stop the floating strip */
+let running=false;
+function togglePause(){paused=!paused;$('pause').textContent=paused?'Resume':'Pause'}
+function setRunning(r){if(r&&!running&&paused)togglePause();running=r;$('show').textContent=r?'Stop showing':'Start showing';$('show').classList.toggle('on',r)}
+if(STRIP){
+  api.onSettings&&api.onSettings(s=>{pro=!!s._pro;Object.assign(S,s);loadLogos();loadBg();loadFont(S.font);dirty=true;lastCheck=-1e9;resize()});
+  api.onPause&&api.onPause(togglePause);
+}else{
+  api.onState&&api.onState(setRunning);
+  api.onPause&&api.onPause(togglePause);
+  $('show').addEventListener('click',()=>running?api.stop():api.start(payload()));
+  $('pause').addEventListener('click',()=>{togglePause();api.pause&&api.pause()});
+  (async()=>{
+    const list=api.displays?await api.displays():[];
+    $('disp').innerHTML=list.map(d=>`<option value="${Number(d.id)}">${esc(d.label)}</option>`).join('')||'<option value="">This screen</option>';
+    if(S.display==null||!list.some(d=>d.id===S.display)){const d=list.find(d=>d.isDefault);S.display=d?d.id:null}
+    if(S.display!=null)$('disp').value=String(S.display);
+    save();
+  })();
+  $('disp').addEventListener('change',e=>{S.display=e.target.value===''?null:+e.target.value;save()});
+  document.addEventListener('keydown',e=>{
+    if(['TEXTAREA','INPUT','SELECT'].includes(e.target.tagName))return;
+    if(e.key==='Escape'&&running)api.stop();
+  });
+}
+
+/* start */
+loadLogos();loadBg();Object.keys(FONTS).forEach(loadFont);
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{dirty=true});
+if(!STRIP)setPro(null);else{renderAll()}
+if(!STRIP&&api.licenceStatus)api.licenceStatus().then(st=>{if(st&&st.pro)setPro(st)}).catch(()=>{});
+requestAnimationFrame(t=>{last=t;frame(t)});
+}
+</script>
+</body>
+</html>
