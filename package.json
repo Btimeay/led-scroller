@@ -1,0 +1,9 @@
+{
+  "name": "led-scroller",
+  "version": "2.1.0",
+  "description": "LED Scroller by MKW",
+  "main": "app/main.js",
+  "author": "MKW",
+  "license": "ISC",
+  "productName": "LED Scroller"
+}

@@ -1,0 +1,25 @@
+{
+ "name": "led-scroller",
+ "version": "2.1.0",
+ "description": "LED Scroller by MKW",
+ "author": "MKW",
+ "main": "app/main.js",
+ "build": {
+  "appId": "com.mkw.ledscroller",
+  "productName": "LED Scroller",
+  "win": {
+   "target": "portable",
+   "signAndEditExecutable": false
+  },
+  "portable": {
+   "artifactName": "LED-Scroller-v2.1-Portable.exe"
+  },
+  "directories": {
+   "output": "/tmp/build/out"
+  }
+ },
+ "devDependencies": {
+  "electron": "^33.4.11",
+  "electron-builder": "^25.1.8"
+ }
+}
