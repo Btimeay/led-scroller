@@ -1,8 +1,8 @@
 {
  "name": "led-scroller",
- "version": "2.1.0",
- "description": "LED Scroller by MKW",
- "author": "MKW",
+ "version": "2.2.0",
+ "description": "LED Scroller by Wansan",
+ "author": "Wansan",
  "main": "app/main.js",
  "build": {
   "appId": "com.mkw.ledscroller",
@@ -12,7 +12,7 @@
    "signAndEditExecutable": false
   },
   "portable": {
-   "artifactName": "LED-Scroller-v2.1-Portable.exe"
+   "artifactName": "LED-Scroller-v2.2-Portable.exe"
   },
   "directories": {
    "output": "/tmp/build/out"

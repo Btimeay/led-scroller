@@ -1,5 +1,5 @@
 # led-scroller
-LED Scroller by MKW: scrolls text or a logo across the screen like an LED ticker, even over PowerPoint.
+LED Scroller by Wansan: scrolls text or a logo across the screen like an LED ticker, even over PowerPoint.
 
 ## What's in this repository
 - `app/`: the Windows app (Electron 33.4.11). `app/licence.js` handles Pro activation with a Gumroad licence key.
