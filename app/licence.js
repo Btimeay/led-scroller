@@ -15,14 +15,14 @@ const MAX_PCS = 3; // one key works on up to 3 of the buyer's own PCs
 const TIMEOUT_MS = 15000;
 
 const MSG = {
-  notSetUp: 'Pro activation is not set up in this copy of the app yet. Please contact us.',
+  notSetUp: 'Pro activation is not set up in this copy of the app yet. Email wansan1226@gmail.com.',
   empty: 'Paste the licence key from your Gumroad receipt first.',
   offline: 'Activation needs internet once. Connect and try again.',
-  used: "This key has already been activated on 3 PCs. Please contact us and we'll help.",
+  used: "This key has already been activated on 3 PCs. Email wansan1226@gmail.com and we'll help.",
   refunded: 'This purchase was refunded or disputed, so the key cannot unlock Pro.',
   badKey: 'That key was not found. Check you copied all of it from your Gumroad receipt.',
   server: 'Gumroad could not check the key right now. Please try again in a few minutes.',
-  saveFailed: 'Pro was activated, but this PC could not save it. Please contact us before trying again.'
+  saveFailed: 'Pro was activated, but this PC could not save it. Email wansan1226@gmail.com before trying again.'
 };
 
 const cleanKey = k => String(k || '').replace(/\s+/g, '').toUpperCase();
