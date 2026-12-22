@@ -1,0 +1,116 @@
+# Builds and releases the Windows app. Runs only when a version tag is pushed.
+#   v1.2.3         must match package.json: publishes the release as Latest
+#   v1.2.3-test.1  trial run: makes a draft release only, nothing goes public
+# The tag must be annotated. Its message becomes the release notes:
+#   git tag -a v1.2.3 -F notes.md && git push origin v1.2.3
+# If a test, the build or the start check fails, no release is made.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions: {}
+
+env:
+  EXE_PREFIX: LED-Scroller
+  PAGE_TITLE: LED Scroller Pro
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: .
+    outputs:
+      exe: ${{ steps.version.outputs.exe }}
+      draft: ${{ steps.version.outputs.draft }}
+      sha256: ${{ steps.exe.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Tag must match package.json
+        id: version
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $tag = $env:GITHUB_REF_NAME
+          if ($tag -ceq "v$version") { $draft = 'false' }
+          elseif ($tag -cmatch "^v$([regex]::Escape($version))-test\.\d+$") { $draft = 'true' }
+          else { throw "Tag $tag does not match package.json version $version" }
+          "draft=$draft" >> $env:GITHUB_OUTPUT
+          "exe=$env:EXE_PREFIX-v$version-Portable.exe" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist -- --publish never
+
+      - name: Start the app and check that its page opens
+        env:
+          EXE: ${{ steps.version.outputs.exe }}
+        run: |
+          Start-Process "dist/$env:EXE" -ArgumentList '--remote-debugging-port=9222'
+          function Test-AppPage {
+            try { $pages = Invoke-RestMethod http://127.0.0.1:9222/json/list -TimeoutSec 5 } catch { return $false }
+            [bool]($pages | Where-Object { $_.url -like '*/app/index.html' -and $_.title -ceq $env:PAGE_TITLE })
+          }
+          $deadline = (Get-Date).AddSeconds(90)
+          while (-not (Test-AppPage)) {
+            if ((Get-Date) -gt $deadline) { throw 'The app did not open its page within 90 seconds' }
+            Start-Sleep 2
+          }
+          Start-Sleep 10
+          if (-not (Test-AppPage)) { throw 'The app opened, then stopped' }
+          Write-Host "Page '$env:PAGE_TITLE' opened and stayed open"
+
+      - name: Record the checksum
+        id: exe
+        env:
+          EXE: ${{ steps.version.outputs.exe }}
+        run: |
+          $hash = (Get-FileHash "dist/$env:EXE" -Algorithm SHA256).Hash.ToLower()
+          "sha256=$hash" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: exe
+          path: dist/${{ steps.version.outputs.exe }}
+          if-no-files-found: error
+          retention-days: 7
+
+  # Separate job, so no npm code ever runs with permission to write to the repo
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: exe
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EXE: ${{ needs.build.outputs.exe }}
+          SHA256: ${{ needs.build.outputs.sha256 }}
+          DRAFT: ${{ needs.build.outputs.draft }}
+        run: |
+          echo "$SHA256  $EXE" | sha256sum -c -
+          read -r type sha < <(gh api "repos/$GH_REPO/git/ref/tags/$GITHUB_REF_NAME" -q '.object.type + " " + .object.sha')
+          if [ "$type" != tag ]; then echo "::error::Use an annotated tag: its message is the release notes"; exit 1; fi
+          gh api "repos/$GH_REPO/git/tags/$sha" -q .message > notes.md
+          if [ "$DRAFT" = false ]; then mode=--latest; else mode=--draft; fi
+          gh release create "$GITHUB_REF_NAME" "$EXE" --verify-tag --title "LED Scroller $GITHUB_REF_NAME" --notes-file notes.md "$mode"

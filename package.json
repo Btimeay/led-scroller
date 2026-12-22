@@ -5,5 +5,31 @@
   "main": "app/main.js",
   "author": "Wansan",
   "license": "ISC",
-  "productName": "LED Scroller"
+  "productName": "LED Scroller",
+  "scripts": {
+    "test": "node --test",
+    "dist": "electron-builder --win portable"
+  },
+  "build": {
+    "appId": "com.mkw.ledscroller",
+    "productName": "LED Scroller",
+    "files": [
+      "app/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "portable",
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "LED-Scroller-v${version}-Portable.exe"
+    },
+    "directories": {
+      "output": "dist"
+    }
+  },
+  "devDependencies": {
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8"
+  }
 }
