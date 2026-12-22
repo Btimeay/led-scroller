@@ -44,7 +44,9 @@ test('cache from a different product does not unlock', async () => {
 });
 
 for (const [name, opts, reason] of [
-  ['already used (uses 2)', { body: { ...ok(), uses: 2 } }, 'used'],
+  ['already used on 3 PCs (uses 4)', { body: { ...ok(), uses: 4 } }, 'used'],
+  ['use count missing', { body: { ...ok(), uses: undefined } }, 'used'],
+  ['Gumroad down (500 with JSON)', { status: 500, body: { success: false, message: 'Internal error' } }, 'server'],
   ['refunded', { body: ok({ refunded: true }) }, 'refunded'],
   ['chargebacked', { body: ok({ chargebacked: true }) }, 'refunded'],
   ['open dispute', { body: ok({ disputed: true }) }, 'refunded'],
@@ -70,4 +72,16 @@ test('dispute won is accepted', async () => {
 test('404 shows Gumroad message', async () => {
   const r = await setup({ status: 404, body: { success: false, message: 'That license does not exist for the provided product.' } }).lic.activate(KEY);
   assert.match(r.message, /does not exist/);
+});
+
+for (const uses of [2, 3]) {
+  test(`same key works on PC number ${uses}`, async () => {
+    const r = await setup({ body: { ...ok(), uses } }).lic.activate(KEY);
+    assert.equal(r.ok, true);
+  });
+}
+
+test('the request has a time limit', async () => {
+  const t = setup(); await t.lic.activate(KEY);
+  assert.ok(t.calls[0].init.signal instanceof AbortSignal);
 });
